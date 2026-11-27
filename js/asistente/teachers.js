@@ -1,6 +1,7 @@
 import { supabase, sendEmail } from '../shared/supabase.js';
 import { AssistantApi } from './api.js';
 import { Helpers } from '../shared/helpers.js';
+import { clearStaffReferences } from '../shared/db-utils.js';
 import { dedupeClassrooms } from '../shared/constants.js';
 
 const SITE_BASE_URL = 'https://montessorisonrisascreativas.com';
@@ -453,6 +454,7 @@ export const TeachersModule = {
       const ok = window.confirm(`¿Eliminar a "${name}"?\n\nEsta acción no se puede deshacer. El usuario perderá acceso al sistema inmediatamente.`);
       if (!ok) return;
       try {
+        await clearStaffReferences(id);
         const { error } = await supabase.from('profiles').delete().eq('id', id);
         if (error) throw error;
         Helpers.toast('Personal eliminado correctamente', 'success');

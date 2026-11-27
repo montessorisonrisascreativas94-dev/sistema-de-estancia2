@@ -34,7 +34,7 @@
  *    todavía no corriste el SQL nuevo.
  */
 
-import { supabase } from './supabase.js';
+import { supabase, rpcSafe } from './supabase.js';
 
 const CHANNEL_PREFIX = 'unread_msgs_';
 const REFRESH_DEBOUNCE_MS = 400;
@@ -327,7 +327,7 @@ export const UnreadMessages = {
   },
 
   async _fetchMessageCounts() {
-    const { data, error } = await supabase.rpc('get_unread_counts');
+    const { data, error } = await rpcSafe('get_unread_counts');
     if (!error && data) return this._normalizeCounts(data);
 
     // RPC ausente o caída: consulta directa como red de seguridad.

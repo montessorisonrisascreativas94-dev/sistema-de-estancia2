@@ -26,7 +26,7 @@
  *   3. Último valor conocido en memoria (no rompe UI)
  */
 
-import { supabase, fetchPostgREST } from './supabase.js';
+import { supabase, fetchPostgREST, rpcSafe } from './supabase.js';
 import { escapeHtml } from './helpers.js';
 
 /* ─────────────────────────────────────────────────────
@@ -411,7 +411,7 @@ async function _fetchMsgCounts() {
   const uid = _state.userId;
   // 1) RPC
   try {
-    const { data, error } = await supabase.rpc('get_unread_counts');
+    const { data, error } = await rpcSafe('get_unread_counts');
     if (!error && data) return _normalizeMsgCounts(data);
   } catch (_) {}
   // 2) SDK directo

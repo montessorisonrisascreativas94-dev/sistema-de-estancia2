@@ -78,9 +78,30 @@ export async function auditLog(action, payload = {}) {
   } catch (_) { /* silencioso — no bloquear la acción principal */ }
 }
 
+const STAFF_REFERENCES = [
+  ['posts', 'teacher_id'],
+  ['grades', 'teacher_id'],
+  ['incidents', 'teacher_id'],
+  ['students', 'parent_id'],
+  ['messages', 'receiver_id'],
+  ['invoices', 'issued_by'],
+  ['invoices', 'ncf_assigned_by'],
+  ['payment_audit_log', 'changed_by'],
+  ['reports', 'parent_id'],
+  ['reports', 'target_teacher_id'],
+  ['reports', 'response_by'],
+];
+
+export async function clearStaffReferences(profileId) {
+  if (!profileId) return;
+  await Promise.all(STAFF_REFERENCES.map(async ([table, column]) => {
+    const { error } = await supabase.from(table).update({ [column]: null }).eq(column, profileId);
+    if (error) console.warn(`[staff-delete] ${table}.${column}:`, error.message);
+  }));
+}
+
 /**
  * 🚨 logError — Registra errores del sistema en la DB (reemplaza localStorage).
- * Se llama automáticamente desde el handler global de errores.
  */
 export async function logError(panel, message, stack = '', url = '') {
   // Guard: don't log if message looks like a DB/network error (infinite loop prevention)

@@ -7,7 +7,7 @@
  *   'admit'    — Admitir desde preinscripción (precarga datos)
  *   'edit'     — Editar estudiante existente
  */
-import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase.js';
+import { supabase, createClient, SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase.js';
 import { Helpers } from './helpers.js';
 import {
   CANONICAL_LEVELS, SPECIAL_LEVELS, normalizeLevel, isSpecialLevel,
@@ -1184,6 +1184,80 @@ let _state = { mode: 'new', studentId: null, preData: null, activeTab: 'info', d
     }
   },
 
+  async _resolveOrCreateParentProfile({ email, password, name, phone, notificationEmail }) {
+    const loginEmail = normalizeLoginEmail(email || '');
+    if (!loginEmail) return null;
+
+    const { data: existing } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('email', loginEmail)
+      .maybeSingle();
+    if (existing?.id) return existing.id;
+
+    if (!password || password.length < 6) return null;
+
+    const tempClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
+    const { data: authData, error: authError } = await tempClient.auth.signUp({
+      email: loginEmail,
+      password,
+      options: {
+        data: {
+          name: name || 'Familia',
+          role: 'padre',
+          phone: phone || null,
+          is_temporary_password: true
+        },
+        emailRedirectTo: null
+      }
+    });
+
+    let parentId = authData?.user?.id || null;
+    let reusedSessionUser = false;
+    const alreadyRegistered = authError && (
+      authError.status === 422 ||
+      /already|registered|exists/i.test(authError.message || '')
+    );
+
+    if (alreadyRegistered) {
+      const { data: retried } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('email', loginEmail)
+        .maybeSingle();
+      if (retried?.id) return retried.id;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const sessionEmail = sessionData?.session?.user?.email;
+      if (sessionEmail && sessionEmail.toLowerCase() === loginEmail.toLowerCase()) {
+        parentId = sessionData.session.user.id;
+        reusedSessionUser = true;
+      }
+      if (!parentId) return null;
+    } else if (authError) {
+      throw authError;
+    }
+    if (reusedSessionUser) return parentId;
+
+    const profile = {
+      id: parentId,
+      name: name || 'Familia',
+      email: loginEmail,
+      notification_email: notificationEmail || null,
+      phone: phone || null,
+      role: 'padre',
+      is_temporary_password: true
+    };
+    const { id, ...patch } = profile;
+    const { error: insertError } = await supabase.from('profiles').insert(profile);
+    if (insertError) {
+      const { error: updateError } = await supabase.from('profiles').update(patch).eq('id', parentId);
+      if (updateError) console.warn('[srm] parent profile write:', updateError);
+    }
+    return parentId;
+  },
+
     async _sendEmailViaEdge({ to, subject, html, text, attachments }) {
       if (!to) return false;
       const res = await this._invokeEdge('send-email', { to, subject, html, text, attachments });
@@ -1619,36 +1693,14 @@ let _state = { mode: 'new', studentId: null, preData: null, activeTab: 'info', d
         Helpers.toast('Estudiante actualizado', 'success');
       } else {
         if (emailUser && password) {
-          const tempClient = (await import('./supabase.js')).createClient(
-            (await import('./supabase.js')).SUPABASE_URL,
-            (await import('./supabase.js')).SUPABASE_ANON_KEY,
-            { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
-          );
-          const { data: authData, error: authError } = await tempClient.auth.signUp({
-            email: emailUser, password,
-            options: { data: { name: payload.p1_name || payload.name, role: 'padre', phone: payload.p1_phone }, emailRedirectTo: null }
+          const parentId = await this._resolveOrCreateParentProfile({
+            email: emailUser,
+            password,
+            name: payload.p1_name || payload.name,
+            phone: payload.p1_phone,
+            notificationEmail: _state.draft['srm-emailnotif'] || _state.data?.notification_email || payload.p1_email || null
           });
-          let parentId = null;
-          if (authError) {
-            if (authError.message?.toLowerCase().includes('already registered') || authError.status === 422) {
-              const { data: existing } = await supabase.from('profiles').select('id').eq('email', emailUser).maybeSingle();
-              if (existing?.id) { parentId = existing.id; Helpers.toast('Usuario ya existe – vinculando', 'info'); }
-              else throw new Error('El correo ya está registrado pero no tiene perfil.');
-            } else throw authError;
-          } else if (authData?.user) {
-            parentId = authData.user.id;
-          }
-          if (parentId) {
-            payload.parent_id = parentId;
-            await supabase.from('profiles').upsert({
-              id: parentId,
-              name: payload.p1_name || payload.name,
-              email: emailUser,
-              notification_email: _state.draft['srm-emailnotif'] || _state.data?.notification_email || payload.p1_email || null,
-              phone: payload.p1_phone,
-              role: 'padre',
-            }, { onConflict: 'id' });
-          }
+          if (parentId) payload.parent_id = parentId;
         }
         // Misma tolerancia que en la admisión: si la tabla no tiene alguna
         // columna del formulario, PostgREST rechazaba el insert entero.
@@ -1838,33 +1890,14 @@ let _state = { mode: 'new', studentId: null, preData: null, activeTab: 'info', d
         Helpers.toast('Paso 2/5 — Guardando estudiante localmente...', 'info');
         if (parentEmail && parentPassword && parentPassword.length >= 6) {
           try {
-            const { data: authData, error: authError } = await supabase.auth.signUp({
-              email: parentEmail, password: parentPassword,
-              options: {
-                data: { name: p1Name, role: 'padre', phone: payload.p1_phone, is_temporary_password: true },
-                emailRedirectTo: null
-              }
+            parentId = await this._resolveOrCreateParentProfile({
+              email: parentEmail,
+              password: parentPassword,
+              name: p1Name,
+              phone: payload.p1_phone,
+              notificationEmail
             });
-            if (authError) {
-              if (authError.message?.toLowerCase().includes('already registered') || authError.status === 422) {
-                const { data: existing } = await supabase.from('profiles').select('id').eq('email', parentEmail).maybeSingle();
-                if (existing?.id) { parentId = existing.id; Helpers.toast('Usuario padre existente — vinculando', 'info'); }
-              } else {
-                Helpers.toast('No se creó usuario — el estudiante se admite igual', 'warning');
-              }
-            } else if (authData?.user) {
-              parentId = authData.user.id;
-            }
-            if (parentId) {
-              await supabase.from('profiles').upsert(
-                {
-                  id: parentId, name: p1Name, email: parentEmail,
-                  notification_email: notificationEmail || null, phone: payload.p1_phone,
-                  role: 'padre', is_temporary_password: true
-                },
-                { onConflict: 'id' }
-              );
-            }
+            if (parentId) Helpers.toast('Usuario padre vinculado', 'info');
           } catch (e) {
             Helpers.toast('Usuario no creado – continúa admisión de estudiante', 'warning');
           }
@@ -2324,79 +2357,22 @@ let _state = { mode: 'new', studentId: null, preData: null, activeTab: 'info', d
 
     Helpers.toast('Paso 1/3 — Verificando usuario de acceso...', 'info');
     try {
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email: loginEmail, password,
-        options: {
-          data: { name: p1Name, role: 'padre', phone: data.p1_phone, is_temporary_password: true },
-          emailRedirectTo: null
-        }
+      parentId = await this._resolveOrCreateParentProfile({
+        email: loginEmail,
+        password,
+        name: p1Name,
+        phone: data.p1_phone,
+        notificationEmail
       });
-      if (authError) {
-        const msg = (authError.message || '').toLowerCase();
-        if (msg.includes('already registered') || msg.includes('already') || msg.includes('exists') || authError.status === 422) {
-          const { data: existingProfile } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('email', loginEmail)
-            .maybeSingle();
-          if (existingProfile?.id) {
-            parentId = existingProfile.id;
-            Helpers.toast('Usuario ya existente — reutilizando cuenta', 'info');
-          } else {
-            try {
-              const { data: sessionData } = await supabase.auth.getSession();
-              if (sessionData?.session?.user && (sessionData.session.user.email || '').toLowerCase() === loginEmail.toLowerCase()) {
-                parentId = sessionData.session.user.id;
-              }
-            } catch (_) {}
-          }
-          if (!parentId) {
-            Helpers.toast('El correo ya está en uso. Intenta con las credenciales anteriores.', 'warning');
-          }
-        } else {
-          throw authError;
-        }
-      } else if (authData?.user?.id) {
-        parentId = authData.user.id;
-      }
-
-      if (!parentId && authData?.user?.identities?.length === 0 && authData?.user?.id) {
-        parentId = authData.user.id;
+      if (!parentId) {
+        Helpers.toast('El correo ya está en uso. Intenta con las credenciales anteriores.', 'warning');
       }
     } catch (authExc) {
-      console.warn('[srm] sendCredentials signUp fallback:', authExc);
-      try {
-        const { data: profile } = await supabase
-          .from('profiles').select('id').eq('email', loginEmail).maybeSingle();
-        if (profile?.id) parentId = profile.id;
-      } catch (_) {}
+      console.warn('[srm] sendCredentials parent profile:', authExc);
     }
 
-    Helpers.toast('Paso 2/3 — Guardando perfil y vínculos...', 'info');
+    Helpers.toast('Paso 2/3 — Guardando vínculos...', 'info');
     if (parentId) {
-      try {
-        await supabase.from('profiles').upsert({
-          id: parentId,
-          name: p1Name,
-          email: loginEmail,
-          notification_email: notificationEmail || null,
-          phone: data.p1_phone || null,
-          role: 'padre',
-          is_temporary_password: true,
-        }, { onConflict: 'id' });
-      } catch (profileErr) {
-        console.warn('[srm] profile upsert:', profileErr);
-        try {
-          await supabase.from('profiles').update({
-            name: p1Name,
-            email: loginEmail,
-            notification_email: notificationEmail || null,
-            phone: data.p1_phone || null,
-            role: 'padre',
-            is_temporary_password: true,
-          }).eq('id', parentId);
-        } catch (_) {}
-      }
 
       if (existingStudentId) {
         try {

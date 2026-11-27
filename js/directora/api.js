@@ -90,12 +90,12 @@ export const DirectorApi = {
   },
 
   getDescriptor(score) {
-    if (score >= 95) return 'ðŸŒŸ Excelente';
-    if (score >= 85) return 'ðŸ‘ Muy Bueno';
-    if (score >= 75) return 'âœ… Bueno';
-    if (score >= 60) return 'âš ï¸ Aceptable';
-    if (score >= 50) return 'ðŸ”¶ Requiere Mejoras';
-    return 'âŒ Bajo DesempeÃ±o';
+    if (score >= 95) return '🌟 Excelente';
+    if (score >= 85) return '👍 Muy Bueno';
+    if (score >= 75) return '✅ Bueno';
+    if (score >= 60) return '⚠️ Aceptable';
+    if (score >= 50) return '🔶 Requiere Mejoras';
+    return '❌ Bajo Desempeño';
   },
 
   // --- TASKS & GRADES ---
@@ -147,24 +147,7 @@ export const DirectorApi = {
   // --- DASHBOARD & KPIs ---
   async getDashboardKPIs(monthText = '') {
     try {
-      // Intentar usar el RPC si existe (puede no existir en algunos entornos)
-      let rpcData = null;
-      try {
-        const { data, error } = await supabase.rpc('get_dashboard_kpis');
-        if (!error && data) rpcData = data;
-      } catch (_) { /* RPC no existe â€” usar fallback */ }
-
-      if (rpcData) {
-        return {
-          data: {
-            ...rpcData,
-            pending_payments: rpcData.pending_amount || rpcData.pending_payments || 0
-          },
-          error: null
-        };
-      }
-
-      // OptimizaciÃ³n: conteos rÃ¡pidos con count exacto (data ligera para que el
+      // Optimización: conteos rápidos con count exacto (data ligera para que el
       // count siempre llegue poblado desde la BD).
       const d = new Date();
       const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -648,7 +631,7 @@ export const DirectorApi = {
   },
   async updateStudent(id, data) {
     const numId = parseInt(id, 10);
-    if (isNaN(numId)) return { data: null, error: 'ID de estudiante invÃ¡lido' };
+    if (isNaN(numId)) return { data: null, error: 'ID de estudiante inválido' };
 
     // Whitelist explÃ­cito de columnas vÃ¡lidas en la tabla students
     const ALLOWED_COLUMNS = new Set([
@@ -819,7 +802,7 @@ export const DirectorApi = {
           ['Estudiante', studentName],
           ['Concepto',   month],
           ['Monto',      amount],
-          ['MÃƒÂ©todo',     method],
+          ['Método',      method],
           ['Fecha',      dateStr]
         ].map(([label, value], i) => {
           const border = i < 4 ? 'border-bottom:1px solid #d1fae5;' : '';
@@ -836,8 +819,8 @@ export const DirectorApi = {
           '<body style="margin:0;padding:0;background:#f8fafc;font-family:Arial,sans-serif;">' +
           '<div style="max-width:560px;margin:32px auto;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,0.08);">' +
             '<div style="background:linear-gradient(135deg,#16a34a,#15803d);padding:32px 40px;text-align:center;">' +
-              '<h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">Ã¢Å“â€¦ Pago Confirmado</h1>' +
-              '<p style="margin:8px 0 0;color:rgba(255,255,255,0.85);font-size:14px;">Colegio Montessori Sonrisas Creativas â€” Recibo de Pago</p>' +
+              '<h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">✅ Pago Confirmado</h1>' +
+              '<p style="margin:8px 0 0;color:rgba(255,255,255,0.85);font-size:14px;">Colegio Montessori Sonrisas Creativas — Recibo de Pago</p>' +
             '</div>' +
             '<div style="padding:32px 40px;">' +
               '<p style="margin:0 0 8px;color:#374151;font-size:15px;">Hola,</p>' +
@@ -845,17 +828,17 @@ export const DirectorApi = {
               '<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:20px 24px;margin-bottom:24px;">' +
                 '<table style="width:100%;border-collapse:collapse;font-size:14px;">' + rows + '</table>' +
               '</div>' +
-              '<p style="margin:0 0 24px;color:#6b7280;font-size:13px;text-align:center;">Gracias por tu puntualidad y compromiso con la educaciÃƒÂ³n de tu hijo/a.</p>' +
+              '<p style="margin:0 0 24px;color:#6b7280;font-size:13px;text-align:center;">Gracias por tu puntualidad y compromiso con la educación de tu hijo/a.</p>' +
               '<div style="text-align:center;">' +
-                '<a href="https://montessorisonrisascreativas.com/panel_padres.html" style="display:inline-block;background:#16a34a;color:#fff;padding:12px 28px;border-radius:8px;font-weight:700;font-size:14px;text-decoration:none;">Ver mi Panel Ã¢â€ â€™</a>' +
+                '<a href="https://montessorisonrisascreativas.com/panel_padres.html" style="display:inline-block;background:#16a34a;color:#fff;padding:12px 28px;border-radius:8px;font-weight:700;font-size:14px;text-decoration:none;">Ver mi Panel →</a>' +
               '</div>' +
             '</div>' +
             '<div style="background:#f9fafb;border-top:1px solid #f0f0f0;padding:16px 40px;text-align:center;">' +
-              '<p style="margin:0;font-size:11px;color:#9ca3af;">Colegio Montessori Sonrisas Creativas Â· Correo automÃ¡tico, por favor no respondas.</p>' +
+              '<p style="margin:0;font-size:11px;color:#9ca3af;">Colegio Montessori Sonrisas Creativas · Correo automático, por favor no respondas.</p>' +
             '</div>' +
           '</div></body></html>';
 
-        const result = await sendEmail(emails, 'Recibo de Pago â€” ' + month + ' Â· ' + studentName, html);
+        const result = await sendEmail(emails, 'Recibo de Pago — ' + month + ' · ' + studentName, html);
         return !!result;
       } catch (e) {
         console.error('Error sending payment receipt:', e);

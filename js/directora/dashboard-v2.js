@@ -1,6 +1,6 @@
 ﻿/**
- * Dashboard v2 â€” Centro de Control EstratÃ©gico
- * Indicadores en tiempo real, grÃ¡ficos, alertas, cumpleaÃ±os, eventos
+ * Dashboard v2 — Centro de Control Estratégico
+ * Indicadores en tiempo real, gráficos, alertas, cumpleaños, eventos
  */
 import { supabase } from '../shared/supabase.js';
 import { countRowsSafe } from '../shared/db-utils.js';
@@ -44,20 +44,20 @@ export async function renderDashboardV2(data) {
   const attendance = safe(attendanceRes).data||[];
   const unread    = safe(messagesRes).count||0;
   
-  // Filtrar cumpleaÃ±os del dÃ­a (ahora usando solo la tabla students y campos que existan)
+  // Filtrar cumpleaños del día (ahora usando solo la tabla students y campos que existan)
   const currentMonth = String(now.getMonth()+1).padStart(2,'0');
   const currentDay = String(now.getDate()).padStart(2,'0');
-  const birthdays = []; // Por ahora, si no hay campo birth_date en students, dejamos vacÃ­o
+  const birthdays = []; // Por ahora, si no hay campo birth_date en students, dejamos vacío
 
   const cycles     = safe(cycleRes).data||[];
 
   const present    = attendance.filter(a=>['present','late'].includes(a.status?.toLowerCase())).length;
   const absent     = attendance.filter(a=>a.status?.toLowerCase()==='absent').length;
   const currentCycleRow = cycles.find(c=>c.is_current) || cycles[0];
-  const currentCycle = normalizeSchoolYearName(currentCycleRow, 'â€”');
+  const currentCycle = normalizeSchoolYearName(currentCycleRow, '—');
 
   let academic = { totalClassrooms: 0, evaluations: 0, activities: 0, scores: 0, overall: null, rows: [] };
-  try { academic = await _loadAcademicStats(); } catch (err) { console.error('[Dashboard] AcadÃ©mico', err); }
+  try { academic = await _loadAcademicStats(); } catch (err) { console.error('[Dashboard] Académico', err); }
 
   container.innerHTML = `
   <style>
@@ -79,18 +79,18 @@ export async function renderDashboardV2(data) {
   <div class="flex items-center justify-between flex-wrap gap-3">
     <div>
       <h2 class="text-2xl font-black text-slate-800">Centro de Control</h2>
-      <p class="text-sm text-slate-400 font-bold">Ciclo activo: <span class="text-emerald-600">${esc(currentCycle)}</span> Â· ${now.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}</p>
+      <p class="text-sm text-slate-400 font-bold">Ciclo activo: <span class="text-emerald-600">${esc(currentCycle)}</span> · ${now.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'})}</p>
     </div>
     <div class="flex gap-2 flex-wrap">
       <button onclick="App.navigation?.goTo?.('ciclo-escolar')" class="px-4 py-2 text-white text-xs font-black uppercase rounded-xl shadow-md transition-all hover:opacity-90 active:scale-95" style="background:#0850A0">Ciclo Escolar</button>
     </div>
   </div>
 
-  <!-- ALERTAS / CUMPLEAÃ‘OS -->
+  <!-- ALERTAS / CUMPLEAÑOS -->
   ${birthdays.length ? `
   <div class="flex flex-wrap gap-2">
-    <span class="text-xs font-black text-amber-600 uppercase tracking-wider self-center">ðŸŽ‚ Hoy:</span>
-    ${birthdays.map(b=>`<span class="bday-chip">ðŸŽ‚ ${b.name.split(' ')[0]}</span>`).join('')}
+    <span class="text-xs font-black text-amber-600 uppercase tracking-wider self-center">🎂 Hoy:</span>
+    ${birthdays.map(b=>`<span class="bday-chip">🎂 ${b.name.split(' ')[0]}</span>`).join('')}
   </div>` : ''}
 
   <!-- KPIs FILA 1: Estudiantes y Personal -->
@@ -133,9 +133,9 @@ export async function renderDashboardV2(data) {
     </div>
   </div>
 
-  <!-- KPIs FILA 2: AcadÃ©mico y ComunicaciÃ³n -->
+  <!-- KPIs FILA 2: Académico y Comunicación -->
   <div>
-    <div class="dash-section-title"><i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i> AcadÃ©mico Â· Evaluaciones y Promedios</div>
+    <div class="dash-section-title"><i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i> Académico · Evaluaciones y Promedios</div>
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
       <div class="kpi2" style="border-left:3px solid #8B5CF6">
         <div class="kpi-icon" style="background:#F3E8FF"><i data-lucide="layers" class="w-4 h-4" style="color:#7C3AED"></i></div>
@@ -154,7 +154,7 @@ export async function renderDashboardV2(data) {
       </div>
       <div class="kpi2" style="border-left:3px solid #28B54D">
         <div class="kpi-icon" style="background:#E8FFF0"><i data-lucide="trending-up" class="w-4 h-4" style="color:#1A8035"></i></div>
-        <div class="kpi-val" style="color:#1A8035">${academic.overall != null ? academic.overall.toFixed(1) : 'â€”'}</div>
+        <div class="kpi-val" style="color:#1A8035">${academic.overall != null ? academic.overall.toFixed(1) : '—'}</div>
         <div class="kpi-lbl">Promedio General</div>
       </div>
       <div class="kpi2" style="border-left:3px solid #F59E0B">
@@ -173,7 +173,7 @@ export async function renderDashboardV2(data) {
     <div class="mt-4 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
       <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
         <h3 class="font-black text-slate-700 text-sm">Promedio por Aula</h3>
-        <span class="text-[10px] text-slate-400 font-bold">Se calcula con las actividades evaluadas de la estructura 5Ã—5</span>
+        <span class="text-[10px] text-slate-400 font-bold">Se calcula con las actividades evaluadas de la estructura 5×5</span>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -195,7 +195,7 @@ export async function renderDashboardV2(data) {
                 </td>
                 <td class="px-3 py-2.5 text-center text-xs font-bold text-slate-500">${r.students}</td>
                 <td class="px-3 py-2.5 text-center text-xs font-bold text-slate-500">${r.graded}</td>
-                <td class="px-3 py-2.5 text-center font-black text-sm ${gradeColor(r.avg)}">${r.avg != null ? r.avg.toFixed(1) : 'â€”'}</td>
+                <td class="px-3 py-2.5 text-center font-black text-sm ${gradeColor(r.avg)}">${r.avg != null ? r.avg.toFixed(1) : '—'}</td>
                 <td class="px-3 py-2.5 text-center"><span class="px-2 py-0.5 rounded-lg text-[9px] font-black ${gradeToLevel(r.avg).cls}">${gradeToLevel(r.avg).label}</span></td>
               </tr>`).join('')}
           </tbody>
@@ -203,11 +203,11 @@ export async function renderDashboardV2(data) {
       </div>
     </div>` : `
     <div class="mt-4 p-8 text-center rounded-2xl border-2 border-dashed border-purple-200 bg-purple-50/30">
-      <p class="text-sm font-bold text-slate-500">AÃºn no hay calificaciones de evaluaciÃ³n. Genera la estructura y califica desde el Centro de Calificaciones.</p>
+      <p class="text-sm font-bold text-slate-500">Aún no hay calificaciones de evaluación. Genera la estructura y califica desde el Centro de Calificaciones.</p>
     </div>`}
   </div>
 
-  <!-- GRÃFICOS -->
+  <!-- GRÁFICOS -->
   <div class="grid grid-cols-1 gap-5">
     <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-5">
       <div class="flex items-center justify-between mb-4">

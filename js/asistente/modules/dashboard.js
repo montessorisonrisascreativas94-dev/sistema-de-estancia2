@@ -1,4 +1,4 @@
-import { supabase } from '../../shared/supabase.js';
+import { supabase, rpcSafe } from '../../shared/supabase.js';
 import { AppState } from '../state.js';
 import { QueryCache } from '../../shared/query-cache.js';
 import { dedupeClassrooms } from '../../shared/constants.js';
@@ -128,13 +128,24 @@ export const DashboardModule = {
         // El RPC se declaraba RETURNS jsonb (objeto), así que este
         // Array.isArray() era false y el contador salía siempre en 0.
         // Se aceptan las dos formas.
-        const { data: unreadData } = await supabase.rpc('get_unread_counts');
-        if (Array.isArray(unreadData)) {
+        const { data: unreadData, error: unreadError } = await rpcSafe('get_unread_counts');
+        if (!unreadError && Array.isArray(unreadData)) {
           unreadData.forEach(r => { total += Number(r.unread ?? r.count ?? 0); });
-        } else if (unreadData && typeof unreadData === 'object') {
+        } else if (!unreadError && unreadData && typeof unreadData === 'object') {
           for (const [k, v] of Object.entries(unreadData)) {
             if (k === 'total') continue;
             total += Number(v);
+          }
+        } else {
+          const { data: { user } } = await supabase.auth.getUser();
+          if (user) {
+            const { data: rows } = await supabase
+              .from('messages')
+              .select('id')
+              .eq('receiver_id', user.id)
+              .eq('is_read', false)
+              .limit(500);
+            total = rows?.length || 0;
           }
         }
       }

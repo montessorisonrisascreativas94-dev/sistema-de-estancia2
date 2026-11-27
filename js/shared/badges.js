@@ -68,7 +68,7 @@ export const BadgeSystem = {
 
   async _loadCounts() {
     try {
-      const { supabase } = await import('./supabase.js');
+      const { supabase, rpcSafe } = await import('./supabase.js');
 
       // Notificaciones no leidas
       const { data: notifs } = await supabase
@@ -99,7 +99,7 @@ export const BadgeSystem = {
         if (window.UnreadMessages) {
           await window.UnreadMessages.refresh();
         } else {
-          const { data: unreadData } = await supabase.rpc('get_unread_counts');
+          const { data: unreadData } = await rpcSafe('get_unread_counts');
           if (unreadData) {
             let total = 0;
             if (Array.isArray(unreadData)) {

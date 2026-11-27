@@ -132,12 +132,12 @@ const LEVEL_INDIV_IDS = {
 
 /** Categorías de WHOLE_CLASS_ROUTINES permitidas por nivel */
 const LEVEL_ROUTINE_CATS = {
-  infants:    ['Higiene', 'Alimentación', 'Descanso', 'Motricidad'],
-  toddlers:   ['Higiene', 'Alimentación', 'Descanso', 'Motricidad', 'Arte y música', 'Social'],
-  preschool:  ['Higiene', 'Alimentación', 'Descanso', 'Actividades', 'Juego', 'Motricidad', 'Arte y música', 'Lenguaje', 'Social', 'Exterior'],
-  preprimary: ['Higiene', 'Alimentación', 'Actividades', 'Juego', 'Motricidad', 'Arte y música', 'Lenguaje', 'Social', 'Exterior', 'Transiciones'],
-  primary:    ['Actividades', 'Juego', 'Motricidad', 'Arte y música', 'Lenguaje', 'Social', 'Exterior', 'Transiciones'],
-  special:    ['Actividades', 'Juego', 'Motricidad', 'Arte y música', 'Social', 'Exterior'],
+  infants:    ['Estancia', 'Higiene', 'Alimentación', 'Descanso', 'Motricidad'],
+  toddlers:   ['Estancia', 'Higiene', 'Alimentación', 'Descanso', 'Motricidad', 'Arte y música', 'Social'],
+  preschool:  ['Estancia', 'Higiene', 'Alimentación', 'Descanso', 'Actividades', 'Juego', 'Motricidad', 'Arte y música', 'Lenguaje', 'Social', 'Exterior'],
+  preprimary: ['Estancia', 'Higiene', 'Alimentación', 'Actividades', 'Juego', 'Motricidad', 'Arte y música', 'Lenguaje', 'Social', 'Exterior', 'Transiciones'],
+  primary:    ['Estancia', 'Actividades', 'Juego', 'Motricidad', 'Arte y música', 'Lenguaje', 'Social', 'Exterior', 'Transiciones'],
+  special:    ['Estancia', 'Actividades', 'Juego', 'Motricidad', 'Arte y música', 'Social', 'Exterior'],
 };
 
 /** Horario por defecto según nivel */
@@ -248,6 +248,7 @@ function _getIndivEvents() {
 function _getWholeClassRoutines() {
   const cat = _getLevelCategory();
   const allowedCats = new Set(LEVEL_ROUTINE_CATS[cat] || LEVEL_ROUTINE_CATS.preschool);
+  allowedCats.add('Estancia');
   return WHOLE_CLASS_ROUTINES.filter(r => allowedCats.has(r.cat));
 }
 
@@ -362,6 +363,32 @@ const _CATALOG_BY_ID = (() => {
 // alumnos presentes en un solo toque y cumple las 10 reglas anteriores.
 // ────────────────────────────────────────────────────────────────
 const WHOLE_CLASS_ROUTINES = [
+  // 🏠 Estancia — rutinas básicas disponibles en TODOS los niveles
+  { id: 'es_colorear',      emoji: '🖍️', label: 'Colorear',              cat: 'Estancia' },
+  { id: 'es_pintar',        emoji: '🎨', label: 'Pintar',                cat: 'Estancia' },
+  { id: 'es_dibujar',       emoji: '✏️', label: 'Dibujar',               cat: 'Estancia' },
+  { id: 'es_correr',        emoji: '🏃', label: 'Correr',                cat: 'Estancia' },
+  { id: 'es_caminar',       emoji: '🚶', label: 'Caminar',               cat: 'Estancia' },
+  { id: 'es_saltar',        emoji: '🤸', label: 'Saltar',                cat: 'Estancia' },
+  { id: 'es_bloques',       emoji: '🧱', label: 'Jugar con bloques',     cat: 'Estancia' },
+  { id: 'es_puzzle',        emoji: '🧩', label: 'Armar rompecabezas',    cat: 'Estancia' },
+  { id: 'es_leer',          emoji: '📖', label: 'Leer cuento',           cat: 'Estancia' },
+  { id: 'es_cantar',        emoji: '🎵', label: 'Cantar',                cat: 'Estancia' },
+  { id: 'es_bailar',        emoji: '💃', label: 'Bailar',                cat: 'Estancia' },
+  { id: 'es_manualidad',    emoji: '✂️', label: 'Manualidad',            cat: 'Estancia' },
+  { id: 'es_recortar',      emoji: '✂️', label: 'Recortar',              cat: 'Estancia' },
+  { id: 'es_pegar',         emoji: '🧴', label: 'Pegar',                 cat: 'Estancia' },
+  { id: 'es_plastilina',    emoji: '🪆', label: 'Moldear plastilina',    cat: 'Estancia' },
+  { id: 'es_sensorial',     emoji: '🔬', label: 'Juego sensorial',       cat: 'Estancia' },
+  { id: 'es_ordenar',       emoji: '🧺', label: 'Ordenar juguetes',      cat: 'Estancia' },
+  { id: 'es_guardar',       emoji: '📦', label: 'Guardar materiales',    cat: 'Estancia' },
+  { id: 'es_agua',          emoji: '💧', label: 'Tomar agua',            cat: 'Estancia' },
+  { id: 'es_descansar',     emoji: '😌', label: 'Descansar',             cat: 'Estancia' },
+  { id: 'es_charlar',       emoji: '💬', label: 'Charlar',               cat: 'Estancia' },
+  { id: 'es_laminas',       emoji: '🖼️', label: 'Mirar láminas',         cat: 'Estancia' },
+  { id: 'es_escribir',      emoji: '✍️', label: 'Escribir',              cat: 'Estancia' },
+  { id: 'es_contar',        emoji: '🔢', label: 'Contar',                cat: 'Estancia' },
+
   // 🧼 Higiene y cuidado personal
   { id: 'wh_manos',      emoji: '🧼', label: 'Lavado de manos',            cat: 'Higiene' },
   { id: 'wh_cara',       emoji: '🧼', label: 'Lavado de cara',             cat: 'Higiene' },
@@ -1026,7 +1053,10 @@ const FIXED_DAILY_EVENTS = [
   { id: 'lunch',       emoji: '🍽️', label: 'Almuerzo',       color: '#F97316' },
   { id: 'toothbrush',  emoji: '🪥', label: 'Cepillado',       color: '#06B6D4' },
   { id: 'sleep_start', emoji: '😴', label: 'Duerme',          color: '#7C3AED' },
-  { id: 'sleep_end',   emoji: '😊', label: 'Despertó',        color: '#FFD43B' }
+  { id: 'sleep_end',   emoji: '😊', label: 'Despertó',        color: '#FFD43B' },
+  { id: 'es_colorear', routineId: 'es_colorear', emoji: '🖍️', label: 'Colorear', color: '#EC4899' },
+  { id: 'es_pintar',   routineId: 'es_pintar',   emoji: '🎨', label: 'Pintar',   color: '#EC4899' },
+  { id: 'es_correr',   routineId: 'es_correr',   emoji: '🏃', label: 'Correr',   color: '#16A34A' }
 ];
 
 let _aaQuery = '';
@@ -1043,6 +1073,7 @@ const STUDENT_FILTERS = [
 ];
 
 const _WH_CAT_COLORS = {
+  'Estancia':       '#14B8A6',
   'Higiene':        '#0EA5E9',
   'Alimentación':   '#FF8A00',
   'Actividades':    '#7C3AED',
@@ -1069,8 +1100,11 @@ function _aaSlidesHTML(query) {
   const q = (query || '').trim().toLowerCase();
 
   function fixedChip(f) {
+    const onclick = f.routineId
+      ? `App.markWholeClassRoutine('${f.routineId}')`
+      : `App.routineQuickGroup('${f.id}')`;
     return `
-      <button type="button" class="aa-btn aa-fixedchip" onclick="App.routineQuickGroup('${f.id}')">
+      <button type="button" class="aa-btn aa-fixedchip" onclick="${onclick}">
         <span class="aa-btn-emoji">${f.emoji}</span>
         <span class="aa-btn-label" style="color:#78350f">${safeEscapeHTML(f.label)}</span>
         <span class="aa-btn-cat" style="color:#d97706">fijo</span>
@@ -1652,9 +1686,6 @@ function _buildUI(students, schedule, nowMinutes, weeklyBlocks = []) {
 
       <!-- ASISTENCIA DEL DÍA (Regla 1 y 2) -->
       ${_renderAttendanceBanner(_attendanceCount > 0)}
-
-      <!-- ASISTENTE INTELIGENTE: ahora / siguiente / sugerencias -->
-      ${_renderSmartDay(schedule, students, _logsMap, nowMinutes)}
 
       <!-- ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── -->
       <!-- ACCIONES DEL AULA — fijos del día + buscador + carrusel por categoría -->

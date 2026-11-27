@@ -1,4 +1,4 @@
-import { supabase } from './supabase.js';
+import { supabase, rpcSafe } from './supabase.js';
 import { ScrollModule } from './scroll.module.js';
 import { QueryCache } from './query-cache.js';
 import { RealtimeManager } from './realtime-manager.js';
@@ -103,7 +103,7 @@ export const ChatModule = {
 
       // Primero intentamos la RPC optimizada
       try {
-        const rpcRes = await supabase.rpc('get_unread_counts');
+        const rpcRes = await rpcSafe('get_unread_counts');
         if (!rpcRes.error && rpcRes.data) {
           // El RPC no tiene una forma estable: sql/04_funciones.sql lo declaraba
           // como jsonb (objeto) y este código lo trataba como array, así que

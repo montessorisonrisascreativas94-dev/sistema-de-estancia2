@@ -222,6 +222,7 @@ async function _createSessionDb({ context }) {
         )
       })
       .eq('usuario_id', _state.initiatedBy)
+      .neq('id', _state.sessionId)
       .is('ended_at', null);
   } catch (_) { /* ignorar */ }
 
@@ -235,6 +236,15 @@ async function _createSessionDb({ context }) {
     started_at:    _state.startedAt,
     context_json:  (context && typeof context === 'object') ? context : {}
   };
+
+  try {
+    const r = await supabase
+      .from(TABLES.SUPERVISION_SESSIONS)
+      .select('id, started_at, ended_at, classroom_id, usuario_id')
+      .eq('id', _state.sessionId)
+      .maybeSingle();
+    if (!r.error && r.data) return r.data;
+  } catch (_) {}
 
   // —— Paso B: INSERT
   try {

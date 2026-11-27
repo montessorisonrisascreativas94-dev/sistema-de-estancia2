@@ -98,12 +98,7 @@ export const DashboardService = {
       const dayRates = Object.values(byDay).map(x => x.total > 0 ? (x.present / x.total) * 100 : 0);
       const avgAttendance = dayRates.length ? Math.round(dayRates.reduce((a, b) => a + b, 0) / dayRates.length) : 0;
 
-      // Intentar RPC como enriquecimiento opcional (no bloquea)
-      let rpcKpis = {};
-      try {
-        const { data, error } = await supabase.rpc('get_dashboard_kpis');
-        if (!error && data) rpcKpis = data;
-      } catch (_) {}
+      const rpcKpis = {};
 
       const dashboardData = {
         stats: {

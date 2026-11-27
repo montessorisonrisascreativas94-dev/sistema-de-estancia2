@@ -82,6 +82,41 @@ const _OPTIONAL_ENDPOINTS = [
   '/functions/v1/send-push',
 ];
 
+// RPCs que ya respondieron 404/PGRST116 en esta sesión. Evita repetir el
+// mismo POST en cada módulo cuando la función todavía no está desplegada.
+const _missingRpcs = new Set();
+
+function _isMissingRpcError(error) {
+  if (!error) return false;
+  const status = Number(error.status || error.statusCode || 0);
+  const code = String(error.code || '').toUpperCase();
+  const msg = String(error.message || error.hint || error.details || '').toLowerCase();
+  return status === 404
+    || code === 'PGRST116'
+    || /could not find the function|does not exist|not found/.test(msg);
+}
+
+/**
+ * Envoltorio de supabase.rpc() que recuerda las RPC ausentes.
+ * La primera llamada intenta la función; las siguientes devuelven
+ * un error en memoria sin volver a golpear /rest/v1/rpc/*.
+ */
+export async function rpcSafe(fnName, ...args) {
+  if (_missingRpcs.has(fnName)) {
+    return {
+      data: null,
+      error: { code: 'PGRST116', status: 404, message: `RPC ${fnName} no disponible`, missingRpc: true }
+    };
+  }
+  const res = await supabase.rpc(fnName, ...args);
+  if (_isMissingRpcError(res?.error)) _missingRpcs.add(fnName);
+  return res;
+}
+
+export function isRpcUnavailable(fnName) {
+  return _missingRpcs.has(fnName);
+}
+
 // Desregistrar SWs orfanados que puedan interceptar URLs malformadas en file://
 if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
   const proto = (window.location.protocol || '').toLowerCase();

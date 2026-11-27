@@ -3,7 +3,7 @@ import { Helpers } from '../shared/helpers.js';
 import { UI } from './ui.module.js';
 import { AppState } from './state.js';
 import { supabase } from '../shared/supabase.js';
-import { auditLog } from '../shared/db-utils.js';
+import { auditLog, clearStaffReferences } from '../shared/db-utils.js';
 import { requireReauth } from '../shared/reauth.js';
 import { QueryCache } from '../shared/query-cache.js';
 import {
@@ -113,30 +113,7 @@ export const TeachersModule = {
       if (error) throw new Error(error);
 
       const normalized = teachers || [];
-      const total = normalized.length;
-      const active = normalized.filter(t => t.is_active !== false).length;
-      const assistants = normalized.filter(t => t.role === 'asistente').length;
-      const inClass = normalized.filter(t => t.class_ids && t.class_ids.length).length;
-
-      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-      setTxt('kpiStaffTotal', total);
-      setTxt('kpiStaffActive', active);
-      setTxt('kpiStaffInClass', inClass);
-      setTxt('kpiStaffAssistants', assistants);
-
-      // Contadores para Tabs de roles
-      const cnt = { all: total, maestra: 0, asistente: 0, encargada: 0, otro: 0 };
-      for (const t of normalized) {
-        if (t.role === 'maestra') cnt.maestra++;
-        else if (t.role === 'asistente') cnt.asistente++;
-        else if (t.role === 'encargada') cnt.encargada++;
-        else cnt.otro++;
-      }
-      setTxt('tabCntAll', cnt.all);
-      setTxt('tabCntMaestros', cnt.maestra);
-      setTxt('tabCntAsistentes', cnt.asistente);
-      setTxt('tabCntEncargadas', cnt.encargada);
-      setTxt('tabCntOtros', cnt.otro);
+      this._updateCounters(normalized);
 
       AppState.set('teachers', normalized);
       this.render(normalized, renderTargetId);
@@ -191,6 +168,33 @@ export const TeachersModule = {
       container.innerHTML = '<tr><td colspan="5" class="text-center py-8">' + Helpers.errorState('Error al cargar personal', 'App.teachers.init()') + '</td></tr>';
       if (window.lucide) lucide.createIcons();
     }
+  },
+
+  _updateCounters(staff) {
+    const list = staff || [];
+    const total = list.length;
+    const active = list.filter(t => t.is_active !== false).length;
+    const assistants = list.filter(t => t.role === 'asistente').length;
+    const inClass = list.filter(t => t.class_ids && t.class_ids.length).length;
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt('kpiStaffTotal', total);
+    setTxt('kpiStaffActive', active);
+    setTxt('kpiStaffInClass', inClass);
+    setTxt('kpiStaffAssistants', assistants);
+
+    const cnt = { all: total, maestra: 0, asistente: 0, encargada: 0, otro: 0 };
+    for (const t of list) {
+      if (t.role === 'maestra') cnt.maestra++;
+      else if (t.role === 'asistente') cnt.asistente++;
+      else if (t.role === 'encargada') cnt.encargada++;
+      else cnt.otro++;
+    }
+    setTxt('tabCntAll', cnt.all);
+    setTxt('tabCntMaestros', cnt.maestra);
+    setTxt('tabCntAsistentes', cnt.asistente);
+    setTxt('tabCntEncargadas', cnt.encargada);
+    setTxt('tabCntOtros', cnt.otro);
   },
 
   _bindViewToggle() {
@@ -570,12 +574,22 @@ export const TeachersModule = {
 
     UI.setLoading(true);
     try {
+      await clearStaffReferences(id);
       const { error } = await supabase.from('profiles').delete().eq('id', id);
       if (error) throw error;
-      
+
+      const remaining = (AppState.get('teachers') || []).filter(t => String(t.id) !== String(id));
+      AppState.set('teachers', remaining);
+      this._updateCounters(remaining);
+      this._applyFilter(remaining);
+
+      QueryCache.invalidate('dir_teachers');
+      QueryCache.invalidate('dir_classrooms_occ');
+      QueryCache.invalidate('dir_classrooms');
+      notifyClassroomUpdated();
+
       await auditLog('staff.delete', { staff_id: id, name, role });
       Helpers.toast(`${role.charAt(0).toUpperCase() + role.slice(1)} eliminada correctamente`, 'success');
-      this.init();
     } catch (e) {
       console.error('[Teachers] Error deleting:', e);
       Helpers.toast('No se pudo eliminar: ' + (e.message || 'Error de base de datos'), 'error');
