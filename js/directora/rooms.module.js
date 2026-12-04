@@ -921,11 +921,11 @@ export const RoomsModule = {
       if (checkErr) throw checkErr;
       const still = (check || []).filter(r => r.teacher_id);
       if (still.length) {
-        throw new Error('No se pudo quitar en la base de datos (permiso/RLS en UPDATE classrooms).');
+        throw new Error('Sin permiso para actualizar aulas (RLS/rol). La maestra sigue asignada en BD. Pide al admin ejecutar sql/07_politicas.sql en Supabase.');
       }
       if (!affected && (check || []).length) affected = check.length;
       if (!affected) {
-        throw new Error('No se pudo quitar en la base de datos (aula no encontrada).');
+        throw new Error('No se encontró el aula en BD. Recarga la página (Ctrl+F5) e intenta de nuevo.');
       }
 
       Helpers.toast(`${teacherName} fue quitada del aula "${roomName}"`, 'success');

@@ -435,15 +435,25 @@ export const TeachersModule = {
 
         let affected = 0;
         if (groupIds.length) {
-          const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).in('id', groupIds).select('id');
+          const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).in('id', groupIds).select('id,teacher_id');
           if (error) throw error;
           affected = (data || []).length;
         } else {
-          const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', teacherId).select('id');
+          const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', teacherId).select('id,teacher_id');
           if (error) throw error;
           affected = (data || []).length;
         }
-        if (!affected) throw new Error('No se pudo quitar en la base de datos (sin permiso o ya no estaba asignada).');
+        const checkIds = groupIds.length ? groupIds : [];
+        if (checkIds.length) {
+          const { data: check } = await supabase.from('classrooms').select('id,teacher_id').in('id', checkIds);
+          const still = (check || []).filter(r => r.teacher_id);
+          if (still.length) throw new Error('Sin permiso para actualizar aulas (RLS/rol en BD). Ejecuta sql/FIX_quitar_maestra_aula_rls.sql en Supabase.');
+        }
+        if (!affected) {
+          // puede que ya estuviera sin maestra; confirmar
+          const { data: check2 } = await supabase.from('classrooms').select('id,teacher_id').eq('teacher_id', teacherId).limit(1);
+          if ((check2 || []).length) throw new Error('Sin permiso para actualizar aulas (RLS/rol en BD). Ejecuta sql/FIX_quitar_maestra_aula_rls.sql en Supabase.');
+        }
 
         Helpers.toast(`${name} fue quitada del aula`, 'success');
         notifyClassroomUpdated();
@@ -547,15 +557,19 @@ export const TeachersModule = {
       const unique = [...new Set(allGroupIds)];
       let affected = 0;
       if (unique.length) {
-        const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).in('id', unique).select('id');
+        const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).in('id', unique).select('id,teacher_id');
         if (error) throw error;
         affected = (data || []).length;
       } else {
-        const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', teacherId).in('id', ids).select('id');
+        const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', teacherId).in('id', ids).select('id,teacher_id');
         if (error) throw error;
         affected = (data || []).length;
       }
-      if (!affected) throw new Error('No se pudo quitar en la base de datos (sin permiso o ya no estaba asignada).');
+      const checkIds = unique.length ? unique : ids;
+      const { data: check } = await supabase.from('classrooms').select('id,teacher_id').in('id', checkIds);
+      const still = (check || []).filter(r => r.teacher_id);
+      if (still.length) throw new Error('Sin permiso para actualizar aulas (RLS/rol en BD). Ejecuta sql/FIX_quitar_maestra_aula_rls.sql en Supabase.');
+      if (!affected && !(check || []).length) throw new Error('No se encontró el aula. Recarga (Ctrl+F5).');
 
       Helpers.toast(`${name} fue quitada de ${ids.length} aula${ids.length > 1 ? 's' : ''}`, 'success');
       App.ui.closeModal();
