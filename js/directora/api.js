@@ -346,10 +346,10 @@ export const DirectorApi = {
           .order('name');
         if (error) throw error;
         const normalized = (data || []).map(r => {
-          const profile = r.profiles;
-          const inactive = profile && profile.is_active === false;
-          const missingProfile = r.teacher_id && !profile?.name;
-          const hideTeacher = inactive || missingProfile;
+          const profile = Array.isArray(r.profiles) ? r.profiles[0] : r.profiles;
+          const inactive = profile?.is_active === false;
+          const hasName = typeof profile?.name === 'string' && profile.name.trim().length > 0;
+          const hideTeacher = inactive || !hasName;
           return this._displayRoom({
             ...r,
             teacher_id: hideTeacher ? null : r.teacher_id,

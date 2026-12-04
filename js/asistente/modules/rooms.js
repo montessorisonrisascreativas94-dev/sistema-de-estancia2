@@ -122,7 +122,10 @@ export const RoomsModule = {
       // SANITIZAR + NORMALIZAR para dedupeClassrooms
       // ==========================================================
       const rawRooms = (rawRoomsRaw || []).map((r) => {
-        const inactiveTeacher = r.teacher && r.teacher.is_active === false;
+        const teacher = Array.isArray(r.teacher) ? r.teacher[0] : r.teacher;
+        const inactiveTeacher = teacher?.is_active === false;
+        const hasTeacherName = typeof teacher?.name === 'string' && teacher.name.trim().length > 0;
+        const hideTeacher = inactiveTeacher || !hasTeacherName;
         const n = sanitizeClassroomDisplayName(r.name);
         const l = sanitizeClassroomDisplayName(r.level);
         const canon = findCanonicalClassroom(l || n);
@@ -130,8 +133,8 @@ export const RoomsModule = {
         const studentCount = r.students?.[0]?.count || 0;
         return {
           ...r,
-          teacher_id: inactiveTeacher ? null : r.teacher_id,
-          teacher: inactiveTeacher ? null : (r.teacher ? { name: r.teacher.name } : null),
+          teacher_id: hideTeacher ? null : r.teacher_id,
+          teacher: hideTeacher ? null : { name: teacher.name },
           name:  canon?.displayLevel || special?.displayName || n,
           level: canon?.level || special?.key || l,
           color: r.color || canon?.color || special?.color || '#0B63C7',
