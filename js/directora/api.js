@@ -348,10 +348,12 @@ export const DirectorApi = {
         const normalized = (data || []).map(r => {
           const profile = r.profiles;
           const inactive = profile && profile.is_active === false;
+          const missingProfile = r.teacher_id && !profile?.name;
+          const hideTeacher = inactive || missingProfile;
           return this._displayRoom({
             ...r,
-            teacher_id: inactive ? null : r.teacher_id,
-            profiles: inactive ? null : (profile ? { name: profile.name } : null),
+            teacher_id: hideTeacher ? null : r.teacher_id,
+            profiles: hideTeacher ? null : { name: profile.name },
             student_count: r.students?.[0]?.count || 0
           });
         });

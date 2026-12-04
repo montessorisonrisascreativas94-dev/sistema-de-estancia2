@@ -46,17 +46,27 @@ export async function getClassroomGroupTeacher(room) {
 
 export async function applyClassroomGroupTeacher(room, teacherId) {
   const rows = await _groupRows(room);
-  const ids = rows
+  let ids = rows
     .map((row) => parseInt(row.id, 10))
     .filter((id) => Number.isInteger(id));
+  const fallbackId = parseInt(room?.id, 10);
+  if (!ids.length && Number.isInteger(fallbackId)) ids = [fallbackId];
   if (!ids.length) return;
 
   const target = teacherId ? String(teacherId) : null;
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('classrooms')
     .update({ teacher_id: target })
-    .in('id', ids);
+    .in('id', ids)
+    .select('id,teacher_id');
   if (error) throw error;
+
+  const affected = data || [];
+  const stillWrong = affected.filter(r => String(r.teacher_id || '') !== String(target || ''));
+  if (!affected.length || stillWrong.length) {
+    throw new Error('No se pudo actualizar la asignación del aula (permiso/RLS o filas no afectadas).');
+  }
+  return affected;
 }
 
 export function notifyClassroomUpdated() {

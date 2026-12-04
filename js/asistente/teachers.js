@@ -3,6 +3,7 @@ import { AssistantApi } from './api.js';
 import { Helpers } from '../shared/helpers.js';
 import { clearStaffReferences } from '../shared/db-utils.js';
 import { dedupeClassrooms } from '../shared/constants.js';
+import { notifyClassroomUpdated } from '../shared/classroom-teacher-sync.js';
 
 const SITE_BASE_URL = 'https://montessorisonrisascreativas.com';
 
@@ -383,8 +384,14 @@ export const TeachersModule = {
         const { error } = await supabase.from('profiles').update(updates).eq('id', id);
         if (error) throw error;
         // Update classroom assignment
-        await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', id);
-        if (classroomId) await supabase.from('classrooms').update({ teacher_id: id }).eq('id', classroomId);
+        const { error: unassignErr } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', id);
+        if (unassignErr) throw unassignErr;
+        if (classroomId) {
+          const { data: assigned, error: assignErr } = await supabase.from('classrooms').update({ teacher_id: id }).eq('id', classroomId).select('id');
+          if (assignErr) throw assignErr;
+          if (!assigned || !assigned.length) throw new Error('No se pudo asignar el aula (permiso/RLS).');
+        }
+        notifyClassroomUpdated();
         Helpers.toast('Maestra actualizada correctamente');
       } else {
         // Crear nuevo maestro (Usa signUp normal con persistSession: false)
@@ -454,14 +461,17 @@ export const TeachersModule = {
       const ok = window.confirm(`¿Eliminar a "${name}"?\n\nEsta acción no se puede deshacer. El usuario perderá acceso al sistema inmediatamente.`);
       if (!ok) return;
       try {
+        const { error: unassignErr } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', id);
+        if (unassignErr) console.warn('[asistente teachers] unassign before delete:', unassignErr.message);
         await clearStaffReferences(id);
         const { error } = await supabase.from('profiles').delete().eq('id', id);
         if (error) throw error;
+        notifyClassroomUpdated();
         Helpers.toast('Personal eliminado correctamente', 'success');
         await this.loadTeachers();
       } catch (e) {
         Helpers.toast('Error al eliminar: ' + e.message, 'error');
       }
-    }
+  }
 
 };

@@ -113,7 +113,7 @@ export const RoomsModule = {
     try {
       const { data: rawRoomsRaw, error } = await supabase
         .from('classrooms')
-        .select('id, name, level, capacity, teacher:teacher_id(name), students(count), teacher_id, is_live')
+        .select('id, name, level, capacity, teacher:teacher_id(name,is_active), students(count), teacher_id, is_live')
         .is('deleted_at', null)
         .order('name');
       if (error) throw error;
@@ -122,6 +122,7 @@ export const RoomsModule = {
       // SANITIZAR + NORMALIZAR para dedupeClassrooms
       // ==========================================================
       const rawRooms = (rawRoomsRaw || []).map((r) => {
+        const inactiveTeacher = r.teacher && r.teacher.is_active === false;
         const n = sanitizeClassroomDisplayName(r.name);
         const l = sanitizeClassroomDisplayName(r.level);
         const canon = findCanonicalClassroom(l || n);
@@ -129,6 +130,8 @@ export const RoomsModule = {
         const studentCount = r.students?.[0]?.count || 0;
         return {
           ...r,
+          teacher_id: inactiveTeacher ? null : r.teacher_id,
+          teacher: inactiveTeacher ? null : (r.teacher ? { name: r.teacher.name } : null),
           name:  canon?.displayLevel || special?.displayName || n,
           level: canon?.level || special?.key || l,
           color: r.color || canon?.color || special?.color || '#0B63C7',

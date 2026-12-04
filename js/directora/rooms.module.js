@@ -876,31 +876,56 @@ export const RoomsModule = {
 
     try {
       const roomObj = this._rooms?.find(r => String(r.id) === String(roomId));
-      const teacherId = roomObj?.teacher_id || null;
       let affected = 0;
 
-      if (teacherId) {
-        // Limpia TODAS las filas que apuntan a esta maestra (variantes incluidas)
+      // Resolver grupo canónico del aula (cubre filas variante/stale)
+      const { findCanonicalClassroom, findSpecialClassroom } = await import('../shared/constants.js');
+      const canon = findCanonicalClassroom(roomObj?.level || roomObj?.name);
+      const spec = canon ? null : (findSpecialClassroom(roomObj?.name) || findSpecialClassroom(roomObj?.level));
+      let groupIds = [parseInt(roomId, 10)].filter(n => Number.isInteger(n));
+      let teacherIdsToClear = [];
+      try {
+        let { data: allRows } = await supabase.from('classrooms').select('id,name,level,teacher_id').is('deleted_at', null);
+        if (!allRows) ({ data: allRows } = await supabase.from('classrooms').select('id,name,level,teacher_id'));
+        const keyOf = (row) => {
+          const rn = sanitizeClassroomDisplayName(row?.name || '');
+          const rl = sanitizeClassroomDisplayName(row?.level || '');
+          const rc = findCanonicalClassroom(rl || rn);
+          const rs = rc ? null : (findSpecialClassroom(rn) || findSpecialClassroom(rl));
+          if (rc) return `canon:${rc.id}`;
+          if (rs) return `spec:${rs.key}`;
+          return `custom:${rn.trim().toLowerCase()}__${rl.trim().toLowerCase()}`;
+        };
+        const targetKey = canon ? `canon:${canon.id}` : (spec ? `spec:${spec.key}` : keyOf(roomObj || { id: roomId, name: roomName }));
+        const groupRows = (allRows || []).filter(r => keyOf(r) === targetKey);
+        groupIds = groupRows.map(r => parseInt(r.id, 10)).filter(Number.isInteger);
+        teacherIdsToClear = [...new Set(groupRows.map(r => r.teacher_id).filter(Boolean))];
+        const rid = parseInt(roomId, 10); if (Number.isInteger(rid) && !groupIds.includes(rid)) groupIds.push(rid);
+      } catch (_) {}
+      if (roomObj?.teacher_id && !teacherIdsToClear.includes(roomObj.teacher_id)) teacherIdsToClear.push(roomObj.teacher_id);
+
+      // Limpiar por grupo (todas las filas/variantes de esta aula)
+      if (groupIds.length) {
         const { data, error } = await supabase
           .from('classrooms')
           .update({ teacher_id: null })
-          .eq('teacher_id', teacherId)
-          .select('id');
+          .in('id', groupIds)
+          .select('id,teacher_id');
         if (error) throw error;
-        affected = (data || []).length;
-      } else {
-        // Fallback: limpiar solo por id de aula
-        const { data, error } = await supabase
-          .from('classrooms')
-          .update({ teacher_id: null })
-          .eq('id', parseInt(roomId, 10))
-          .select('id');
-        if (error) throw error;
-        affected = (data || []).length;
+        affected += (data || []).length;
       }
 
+      // Verificación real
+      const checkIds = groupIds.length ? groupIds : [parseInt(roomId, 10)].filter(Number.isInteger);
+      const { data: check, error: checkErr } = await supabase.from('classrooms').select('id,teacher_id').in('id', checkIds);
+      if (checkErr) throw checkErr;
+      const still = (check || []).filter(r => r.teacher_id);
+      if (still.length) {
+        throw new Error('No se pudo quitar en la base de datos (permiso/RLS en UPDATE classrooms).');
+      }
+      if (!affected && (check || []).length) affected = check.length;
       if (!affected) {
-        throw new Error('No se pudo quitar en la base de datos (sin permiso o ya no estaba asignada). Actualiza la página e intenta de nuevo.');
+        throw new Error('No se pudo quitar en la base de datos (aula no encontrada).');
       }
 
       Helpers.toast(`${teacherName} fue quitada del aula "${roomName}"`, 'success');
