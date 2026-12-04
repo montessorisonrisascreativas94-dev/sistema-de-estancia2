@@ -341,14 +341,20 @@ export const DirectorApi = {
       try {
         const { data, error } = await supabase
           .from(TABLES.CLASSROOMS)
-          .select('id, name, level, capacity, is_live, teacher_id, profiles:teacher_id(name), students(count)')
+          .select('id, name, level, capacity, is_live, teacher_id, profiles:teacher_id(name,is_active), students(count)')
           .is('deleted_at', null)
           .order('name');
         if (error) throw error;
-        const normalized = (data || []).map(r => this._displayRoom({
-          ...r,
-          student_count: r.students?.[0]?.count || 0
-        }));
+        const normalized = (data || []).map(r => {
+          const profile = r.profiles;
+          const inactive = profile && profile.is_active === false;
+          return this._displayRoom({
+            ...r,
+            teacher_id: inactive ? null : r.teacher_id,
+            profiles: inactive ? null : (profile ? { name: profile.name } : null),
+            student_count: r.students?.[0]?.count || 0
+          });
+        });
         return { data: normalized, error: null };
       } catch (e) { return logError('getClassroomsWithOccupancy', e); }
     }, 3 * 60_000);
@@ -681,11 +687,14 @@ export const DirectorApi = {
         );
         if (error) throw error;
         const normalized = (data || []).map(t => {
-          // Excluir aulas soft-deleted (la variante "parvalo 2 (variante â€¦)")
-          // y normalizar nombre/nivel al canÃ³nico.
-          const rooms = (Array.isArray(t.classrooms) ? t.classrooms : [])
-            .filter((c) => c && !c.deleted_at)
-            .map((c) => this._displayRoom(c));
+          // Excluir aulas soft-deleted (la variante "parvalo 2 (variante ?)")
+          // y normalizar nombre/nivel al canónico.
+          const active = t.is_active !== false;
+          const rooms = active
+            ? (Array.isArray(t.classrooms) ? t.classrooms : [])
+                .filter((c) => c && !c.deleted_at)
+                .map((c) => this._displayRoom(c))
+            : [];
           return {
             ...t,
             class_ids: rooms.map((c) => c.id).filter(Boolean),
@@ -725,6 +734,12 @@ export const DirectorApi = {
           return { data: null, error: assignErr };
         }
       }
+    }
+
+    // Si la maestra queda inactiva, no debe permanecer asignada a ningún aula.
+    if (profileData && profileData.is_active === false) {
+      const { error: offErr } = await supabase.from(TABLES.CLASSROOMS).update({ teacher_id: null }).eq('teacher_id', id);
+      if (offErr) console.warn('[updateTeacher] unassign inactive teacher failed:', offErr);
     }
     // Only send columns that exist in profiles table
     const ALLOWED = ['name', 'phone', 'role', 'bio', 'notes', 'access_code', 'avatar_url', 'onesignal_player_id', 'is_active', 'email'];

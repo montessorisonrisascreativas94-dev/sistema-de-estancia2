@@ -433,13 +433,17 @@ export const TeachersModule = {
           return String(row.id) === String(room.id);
         }).map(r => r.id);
 
+        let affected = 0;
         if (groupIds.length) {
-          const { error } = await supabase.from('classrooms').update({ teacher_id: null }).in('id', groupIds);
+          const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).in('id', groupIds).select('id');
           if (error) throw error;
+          affected = (data || []).length;
         } else {
-          const { error } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', teacherId);
+          const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', teacherId).select('id');
           if (error) throw error;
+          affected = (data || []).length;
         }
+        if (!affected) throw new Error('No se pudo quitar en la base de datos (sin permiso o ya no estaba asignada).');
 
         Helpers.toast(`${name} fue quitada del aula`, 'success');
         notifyClassroomUpdated();
@@ -447,6 +451,7 @@ export const TeachersModule = {
         QueryCache.invalidate('dir_classrooms_occ');
         QueryCache.invalidate('dir_classrooms');
         await this.init();
+        try { await (await import('./rooms.module.js')).RoomsModule.init(); } catch (_) {}
       } catch (e) {
         Helpers.toast('Error: ' + e.message, 'error');
       }
@@ -540,13 +545,17 @@ export const TeachersModule = {
       }
 
       const unique = [...new Set(allGroupIds)];
+      let affected = 0;
       if (unique.length) {
-        const { error } = await supabase.from('classrooms').update({ teacher_id: null }).in('id', unique);
+        const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).in('id', unique).select('id');
         if (error) throw error;
+        affected = (data || []).length;
       } else {
-        const { error } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', teacherId).in('id', ids);
+        const { data, error } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', teacherId).in('id', ids).select('id');
         if (error) throw error;
+        affected = (data || []).length;
       }
+      if (!affected) throw new Error('No se pudo quitar en la base de datos (sin permiso o ya no estaba asignada).');
 
       Helpers.toast(`${name} fue quitada de ${ids.length} aula${ids.length > 1 ? 's' : ''}`, 'success');
       App.ui.closeModal();
@@ -555,6 +564,7 @@ export const TeachersModule = {
       QueryCache.invalidate('dir_classrooms_occ');
       QueryCache.invalidate('dir_classrooms');
       await this.init();
+      try { await (await import('./rooms.module.js')).RoomsModule.init(); } catch (_) {}
     } catch (e) {
       Helpers.toast('Error: ' + e.message, 'error');
       if (btn) { btn.disabled = false; btn.textContent = 'Quitar seleccionadas'; }
@@ -574,6 +584,9 @@ export const TeachersModule = {
 
     UI.setLoading(true);
     try {
+      // Desasignar aulas antes de borrar perfil (evita docente fantasma por RLS/orden)
+      const { error: unassignErr } = await supabase.from('classrooms').update({ teacher_id: null }).eq('teacher_id', id);
+      if (unassignErr) console.warn('[Teachers] unassign before delete:', unassignErr.message);
       await clearStaffReferences(id);
       const { error } = await supabase.from('profiles').delete().eq('id', id);
       if (error) throw error;
@@ -590,6 +603,7 @@ export const TeachersModule = {
 
       await auditLog('staff.delete', { staff_id: id, name, role });
       Helpers.toast(`${role.charAt(0).toUpperCase() + role.slice(1)} eliminada correctamente`, 'success');
+      try { await (await import('./rooms.module.js')).RoomsModule.init(); } catch (_) {}
     } catch (e) {
       console.error('[Teachers] Error deleting:', e);
       Helpers.toast('No se pudo eliminar: ' + (e.message || 'Error de base de datos'), 'error');

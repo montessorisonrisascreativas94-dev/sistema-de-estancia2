@@ -1912,30 +1912,36 @@ let _state = { mode: 'new', studentId: null, preData: null, activeTab: 'info', d
       // ── Paso 3: Marcar preinscripción admitida ──
       Helpers.toast('Paso 3/5 — Cerrando preinscripción...', 'info');
       if (preId) {
-        try {
-          const noteExtra = `[${new Date().toLocaleString()}] — Admitido(a) como estudiante #${studentId} · Matrícula ${matricula}${usedEdgeFn ? ' · vía Edge Function' : ''}`;
-          const { error: upErr } = await supabase
+        const noteExtra = `[${new Date().toLocaleString()}] — Admitido(a) como estudiante #${studentId} · Matrícula ${matricula}${usedEdgeFn ? ' · vía Edge Function' : ''}`;
+        const closePre = async (payload) => {
+          const res = await supabase
             .from('student_preregistrations')
-            .update({
-              status: 'admitted',
-              reviewed_at: new Date().toISOString(),
-              admitted_at: new Date().toISOString(),
-              reviewer_note: (_state.preData?.reviewer_note ? _state.preData.reviewer_note + '\n\n' : '') + noteExtra,
-            })
-            .eq('id', preId);
-          if (upErr) {
-            // Sin reviewer_note/admitted_at el UPDATE completo revienta.
-            console.warn('[srm] update de prereg falló, reintentando sin columnas nuevas:', upErr);
-            const { error: retryErr } = await supabase
-              .from('student_preregistrations')
-              .update({
-                status: 'admitted',
-                reviewed_at: new Date().toISOString(),
-                comments: noteExtra,
-              })
-              .eq('id', preId);
-            if (retryErr) Helpers.toast('No se pudo cerrar la preinscripción: ' + retryErr.message, 'warning');
-          }
+            .update(payload)
+            .eq('id', preId)
+            .select('id,status')
+            .maybeSingle();
+          return res;
+        };
+
+        let upRes = await closePre({
+          status: 'admitted',
+          reviewed_at: new Date().toISOString(),
+          admitted_at: new Date().toISOString(),
+          reviewer_note: (_state.preData?.reviewer_note ? _state.preData.reviewer_note + '\n\n' : '') + noteExtra,
+        });
+        if (upRes.error || !upRes.data) {
+          console.warn('[srm] update de prereg falló, reintentando sin columnas nuevas:', upRes.error);
+          upRes = await closePre({
+            status: 'admitted',
+            reviewed_at: new Date().toISOString(),
+            comments: noteExtra,
+          });
+        }
+        if (upRes.error || !upRes.data) {
+          const reason = upRes.error?.message || 'sin permiso o registro no encontrado';
+          throw new Error('El estudiante se creó, pero no se pudo cerrar la preinscripción: ' + reason + '. Reintenta la admisión (el sistema detectará el duplicado).');
+        }
+      }
         } catch (e) { /* soft error – no abortar */ }
       }
 

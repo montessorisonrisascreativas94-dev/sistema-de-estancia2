@@ -1565,9 +1565,19 @@ export async function _legacyAdmitStudent(preregId) {
     }
 
     const appState = await _getAppState();
-    await supabase.from('student_preregistrations').update({
-      status: 'admitted', reviewed_at: new Date().toISOString(), reviewed_by: appState?.get('user')?.id || null
-    }).eq('id', preregId);
+    const { data: preregUpdated, error: preregErr } = await supabase
+      .from('student_preregistrations')
+      .update({
+        status: 'admitted',
+        reviewed_at: new Date().toISOString(),
+        reviewed_by: appState?.get('user')?.id || null
+      })
+      .eq('id', preregId)
+      .select('id,status')
+      .maybeSingle();
+    if (preregErr || !preregUpdated) {
+      throw new Error('Estudiante creado, pero no se pudo marcar la preinscripción como admitida: ' + (preregErr?.message || 'sin permiso/registro no encontrado'));
+    }
 
     if (window.App?.ui?.closeModal) {
       window.App.ui.closeModal();

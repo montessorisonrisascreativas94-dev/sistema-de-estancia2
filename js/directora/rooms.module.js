@@ -877,21 +877,30 @@ export const RoomsModule = {
     try {
       const roomObj = this._rooms?.find(r => String(r.id) === String(roomId));
       const teacherId = roomObj?.teacher_id || null;
+      let affected = 0;
 
       if (teacherId) {
         // Limpia TODAS las filas que apuntan a esta maestra (variantes incluidas)
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('classrooms')
           .update({ teacher_id: null })
-          .eq('teacher_id', teacherId);
+          .eq('teacher_id', teacherId)
+          .select('id');
         if (error) throw error;
+        affected = (data || []).length;
       } else {
         // Fallback: limpiar solo por id de aula
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from('classrooms')
           .update({ teacher_id: null })
-          .eq('id', parseInt(roomId, 10));
+          .eq('id', parseInt(roomId, 10))
+          .select('id');
         if (error) throw error;
+        affected = (data || []).length;
+      }
+
+      if (!affected) {
+        throw new Error('No se pudo quitar en la base de datos (sin permiso o ya no estaba asignada). Actualiza la página e intenta de nuevo.');
       }
 
       Helpers.toast(`${teacherName} fue quitada del aula "${roomName}"`, 'success');
@@ -900,6 +909,7 @@ export const RoomsModule = {
       QueryCache.invalidate('dir_teachers');
       notifyClassroomUpdated();
       await this.init();
+      try { await (await import('./teachers.module.js')).TeachersModule.init(); } catch (_) {}
     } catch (e) {
       Helpers.toast('Error al quitar la maestra: ' + e.message, 'error');
     }
