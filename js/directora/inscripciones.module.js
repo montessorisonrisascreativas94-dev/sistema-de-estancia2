@@ -186,7 +186,37 @@ export async function loadInscripciones() {
 
     if (error) throw error;
 
-    if (!data || data.length === 0) {
+    let rows = data || [];
+
+    // Reconciliación: si ya existe estudiante vinculado, la preinscripción no debe quedar pendiente.
+    if (rows.length) {
+      try {
+        const ids = rows.map(r => r.id).filter(Boolean);
+        const { data: linkedStudents } = await supabase
+          .from('students')
+          .select('id, pre_registration_id')
+          .in('pre_registration_id', ids);
+        const linked = new Set((linkedStudents || []).map(s => String(s.pre_registration_id)).filter(Boolean));
+        const stale = rows.filter(r => r.status === 'pending' && linked.has(String(r.id)));
+        if (stale.length) {
+          const staleIds = stale.map(r => r.id);
+          const nowIso = new Date().toISOString();
+          // Mejor esfuerzo: cerrar en BD para que no vuelva a salir como pendiente.
+          await supabase
+            .from('student_preregistrations')
+            .update({ status: 'admitted', reviewed_at: nowIso, admitted_at: nowIso })
+            .in('id', staleIds)
+            .eq('status', 'pending');
+          rows = rows.map(r => (linked.has(String(r.id)) && r.status === 'pending')
+            ? { ...r, status: 'admitted', reviewed_at: r.reviewed_at || nowIso, admitted_at: r.admitted_at || nowIso }
+            : r);
+        }
+      } catch (e) {
+        console.warn('[Inscripciones] reconcile admitted preregs:', e?.message || e);
+      }
+    }
+
+    if (!rows.length) {
       container.innerHTML = `
         <div class="text-center py-16 text-slate-400">
           <div class="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
@@ -198,11 +228,11 @@ export async function loadInscripciones() {
       return;
     }
 
-    const pending  = data.filter(r => r.status === 'pending');
-    const admitted = data.filter(r => r.status === 'admitted');
-    const rejected = data.filter(r => r.status === 'rejected');
-    const authPending = data.filter(r => !r.age_match && r.director_authorization_requested && r.director_authorization_approved === null);
-    const ageOutOfRange = data.filter(r => r.age_match === false);
+    const pending  = rows.filter(r => r.status === 'pending');
+    const admitted = rows.filter(r => r.status === 'admitted');
+    const rejected = rows.filter(r => r.status === 'rejected');
+    const authPending = rows.filter(r => !r.age_match && r.director_authorization_requested && r.director_authorization_approved === null);
+    const ageOutOfRange = rows.filter(r => r.age_match === false);
 
     container.innerHTML = `
       <!-- KPIs — inline styles for Tailwind v4 cascade independence -->
@@ -271,7 +301,7 @@ export async function loadInscripciones() {
 
       <!-- Filters: scroll horizontal en móvil, wrap en escritorio -->
       <div class="insc-filters" role="group" aria-label="Filtrar preinscripciones">
-        <button type="button" onclick="InscripcionesModule.filterStatus('all')" class="insc-filter-btn active" data-filter="all">Todos <span class="insc-filter-btn__n">${data.length}</span></button>
+        <button type="button" onclick="InscripcionesModule.filterStatus('all')" class="insc-filter-btn active" data-filter="all">Todos <span class="insc-filter-btn__n">${rows.length}</span></button>
         <button type="button" onclick="InscripcionesModule.filterStatus('pending')" class="insc-filter-btn" data-filter="pending">Pendientes <span class="insc-filter-btn__n">${pending.length}</span></button>
         <button type="button" onclick="InscripcionesModule.filterStatus('admitted')" class="insc-filter-btn" data-filter="admitted">Admitidos <span class="insc-filter-btn__n">${admitted.length}</span></button>
         <button type="button" onclick="InscripcionesModule.filterStatus('age-out')" class="insc-filter-btn" data-filter="age-out">Edad fuera <span class="insc-filter-btn__n">${ageOutOfRange.length}</span></button>
@@ -293,7 +323,7 @@ export async function loadInscripciones() {
               </tr>
             </thead>
             <tbody id="inscripcionesTbody">
-              ${data.map(r => _renderRow(r)).join('')}
+              ${rows.map(r => _renderRow(r)).join('')}
             </tbody>
           </table>
         </div>

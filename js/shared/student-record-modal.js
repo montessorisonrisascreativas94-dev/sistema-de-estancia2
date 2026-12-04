@@ -1942,8 +1942,6 @@ let _state = { mode: 'new', studentId: null, preData: null, activeTab: 'info', d
           throw new Error('El estudiante se creó, pero no se pudo cerrar la preinscripción: ' + reason + '. Reintenta la admisión (el sistema detectará el duplicado).');
         }
       }
-        } catch (e) { /* soft error – no abortar */ }
-      }
 
       // ── Paso 4: Enrollment + plan de pagos + 12 cuotas ──
       Helpers.toast('Paso 4/5 — Configurando pagos...', 'info');
